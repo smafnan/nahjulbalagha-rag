@@ -20,6 +20,23 @@ python ask.py "..." --provider anthropic --api-key sk-ant-... --compose
 pytest -q   # 6 tests
 ```
 
+## 🖥️ Web UI (React + Tailwind + FastAPI)
+
+An elegant search interface ships with the project: a single search bar with
+sample prompts, and refined cards showing the citation (Sermon / Letter / Saying),
+the passage in a classical serif, and a relevance bar — with a graceful "not
+addressed in the book" state when nothing matches.
+
+```bash
+pip install -e ".[web]"
+uvicorn api:app --reload          # open http://localhost:8000
+
+# (optional) rebuild / develop the frontend:
+cd web && npm install && npm run build
+```
+
+The committed `web/dist` means `uvicorn api:app` works straight from a clone.
+
 ## How it stays faithful to the source
 
 - **Default (no LLM)**: returns the relevant passages **verbatim** with their
