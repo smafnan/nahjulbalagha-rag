@@ -1,9 +1,57 @@
-# Nahjul Balagha RAG — Answers Only From the Book
+# Nahjul Balagha RAG
 
-> **Bonus project** (beyond the AI Engineer Roadmap).
-> A retrieval system that answers questions **strictly and only from Nahjul
-> Balagha**, returning citations (sermon / letter / saying number), and declines
-> when a topic isn't in the text rather than guessing.
+Answers questions **strictly and only from Nahjul Balagha** — verbatim passages
+with citations, and an honest decline when the book doesn't address the topic.
+
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![scikit--learn](https://img.shields.io/badge/retrieval-TF--IDF%20%2B%20scikit--learn-orange)
+![FastAPI](https://img.shields.io/badge/web-FastAPI-009688)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+> **Bonus project** (beyond the AI Engineer Roadmap). Shares its retrieval
+> engine (`groundedrag`) with the companion `quran-rag` project — point it at
+> any single source text and it answers only from that source.
+
+## What it does
+
+- **Retrieval**: TF-IDF + cosine similarity over the corpus (offline, no
+  downloads, no embedding model).
+- **Relevance gate**: if nothing clears a similarity threshold, the system
+  says so instead of forcing a weak match — this is what makes it *honest*.
+- **Default answer mode (no LLM)**: returns the relevant passages
+  **verbatim** with their citations (Sermon / Letter / Saying number). This is
+  trivially faithful — it *is* the book's words.
+- **Optional compose mode (LLM)**: an Anthropic model writes a prose answer,
+  but under a grounding prompt that forbids outside knowledge and requires a
+  citation for every statement.
+- **Web UI**: a React + Tailwind search interface (served by the same FastAPI
+  app) with sample prompts, cited result cards, and a graceful "not addressed
+  in the book" state.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    CLI["ask.py (CLI)"] --> ENGINE
+    UI["Web UI (React)"] -->|"POST /api/ask"| API["api.py (FastAPI)"]
+    API --> ENGINE
+
+    subgraph ENGINE["groundedrag engine"]
+        direction TB
+        LOAD["load_corpus()\n(JSONL -> Passage list)"] --> RET["Retriever\n(TF-IDF + cosine)"]
+        RET --> GATE{"relevance gate\nmin_score = 0.05"}
+        GATE -->|"no hits"| DECLINE["Answer(found=False)\n'not addressed in the book'"]
+        GATE -->|"hits"| MODE{"compose?"}
+        MODE -->|"default"| VERBATIM["verbatim passages\n+ citations"]
+        MODE -->|"--compose + llm"| LLM["LLM.complete()\nstrict grounding prompt"]
+    end
+```
+
+`src/groundedrag/` holds the reusable engine (`corpus.py`, `retriever.py`,
+`answer.py`, `providers.py`); `ask.py` and `api.py` are thin entry points that
+wire it to a CLI and a web API respectively.
+
+## Quickstart
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Win: .\.venv\Scripts\activate
@@ -13,44 +61,51 @@ python ask.py "What does it say about knowledge and wealth?"
 #   [Saying 131] Knowledge is better than wealth. Knowledge guards you ...
 #   Sources: Saying 131, Saying 113
 
-# Compose a grounded prose answer (cites every passage) with an LLM:
-pip install -e ".[anthropic]"
-python ask.py "..." --provider anthropic --api-key sk-ant-... --compose
-
 pytest -q   # 6 tests
 ```
 
-## 🖥️ Web UI (React + Tailwind + FastAPI)
+Compose a grounded prose answer with an LLM (requires an Anthropic API key):
 
-An elegant search interface ships with the project: a single search bar with
-sample prompts, and refined cards showing the citation (Sermon / Letter / Saying),
-the passage in a classical serif, and a relevance bar — with a graceful "not
-addressed in the book" state when nothing matches.
+```bash
+pip install -e ".[anthropic]"
+python ask.py "..." --provider anthropic --api-key sk-ant-... --compose
+# or: export ANTHROPIC_API_KEY=sk-ant-...
+```
+
+### Web UI
 
 ```bash
 pip install -e ".[web]"
 uvicorn api:app --reload          # open http://localhost:8000
+```
 
-# (optional) rebuild / develop the frontend:
+The committed `web/dist` means `uvicorn api:app` works straight from a clone,
+with no Node toolchain required. To develop or rebuild the frontend:
+
+```bash
 cd web && npm install && npm run build
 ```
 
-The committed `web/dist` means `uvicorn api:app` works straight from a clone.
+## Project structure
 
-## How it stays faithful to the source
-
-- **Default (no LLM)**: returns the relevant passages **verbatim** with their
-  references — only the book's words.
-- **Compose (optional LLM)**: a prose answer built strictly from the retrieved
-  passages, under a grounding prompt that forbids outside knowledge and requires a
-  citation per statement.
-- **Relevance gate**: if nothing in the book is relevant, it says so — it never
-  speaks beyond the text.
+```
+ask.py                              # CLI entry point
+api.py                              # FastAPI app: /api/info, /api/ask, serves web/dist
+src/groundedrag/
+  corpus.py                         # Passage dataclass + JSONL loader
+  retriever.py                      # TF-IDF retriever + relevance gate
+  answer.py                         # GroundedAnswerer: verbatim or LLM-composed answers
+  providers.py                      # LLM abstraction: MockLLM (tests) + AnthropicLLM
+data/nahjulbalagha_sample.jsonl     # 10-passage sample corpus (placeholder)
+tests/test_nahjul_rag.py            # 6 tests, incl. grounding guarantees
+web/                                # React + Tailwind + Vite frontend (web/dist is prebuilt & committed)
+```
 
 ## Add the full text
 
-Ships a small sample (`data/nahjulbalagha_sample.jsonl`) so it runs immediately.
-Replace it with the full translation you trust — one JSON object per line:
+Ships a small sample (`data/nahjulbalagha_sample.jsonl`) so it runs
+immediately. Replace it with the full translation you trust — one JSON object
+per line:
 
 ```json
 {"ref": "Sermon 1", "text": "Praise is due to Allah whose worth cannot be ..."}
@@ -59,17 +114,37 @@ Replace it with the full translation you trust — one JSON object per line:
 Use any reference scheme you like in `ref` (Sermon / Letter / Saying numbers);
 the system cites whatever you provide. No code changes needed.
 
-## Layout
+## Key design decisions
 
-```
-src/groundedrag/   # corpus loader, TF-IDF retriever + relevance gate, grounded answerer, providers
-ask.py             # CLI
-data/nahjulbalagha_sample.jsonl   # small placeholder — replace with full text
-tests/             # 6 tests incl. grounding guarantees
-```
+- **TF-IDF over embeddings**: no model download, no GPU, deterministic, and
+  more than sufficient for exact-citation retrieval over a single fixed text.
+- **Relevance gate is a hard cutoff, not a soft ranking signal**: retrieval
+  either clears the threshold or the system declines — there is no "best
+  guess" fallback, by design.
+- **Verbatim-by-default**: the no-LLM path can never hallucinate because it
+  never generates text; the LLM is purely optional prose composition, not the
+  source of truth.
+- **Same engine, swappable corpus**: `groundedrag` doesn't know it's Nahjul
+  Balagha — `SOURCE_NAME` and the JSONL file are the only source-specific
+  bits, which is how the companion `quran-rag` project reuses it.
 
-This shares the same `groundedrag` engine as the companion Quran RAG — point it at
-any single source text and it answers only from that source.
+## Limitations
+
+- The shipped corpus is a 10-passage sample, not the full book — the
+  project's central claim ("answers only from the book") isn't meaningfully
+  testable at scale until a full translation is supplied.
+- The relevance gate's threshold (`min_score = 0.05`) is a reasonable default,
+  not a value calibrated against a labeled evaluation set.
+- TF-IDF has no notion of synonyms or paraphrase — a query using different
+  vocabulary than the source passage can miss a relevant citation.
+- The FastAPI app has no auth, rate limiting, or CORS restrictions; it's built
+  for local/demo use, not public deployment as-is.
+
+## Roadmap
+
+- Full-text corpus (or a fetch/convert script) in place of the sample.
+- A small labeled eval set to calibrate the relevance-gate threshold.
+- CI (lint + test) on push/PR.
 
 ## License
 
