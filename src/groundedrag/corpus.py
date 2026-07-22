@@ -21,12 +21,24 @@ class Passage:
 
 
 def load_corpus(path: str | Path) -> list[Passage]:
-    """Load passages from a JSON Lines file."""
+    """Load passages from a JSON Lines file.
+
+    Raises a ``ValueError`` naming the offending 1-based line number and the
+    underlying problem if a line is malformed (bad JSON or missing "ref"/"text"
+    keys) — this file is meant to be hand-edited, so a raw ``KeyError`` or
+    ``JSONDecodeError`` pointing nowhere is not good enough.
+    """
     passages: list[Passage] = []
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
+    for lineno, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
         line = line.strip()
         if not line:
             continue
-        row = json.loads(line)
-        passages.append(Passage(ref=str(row["ref"]), text=str(row["text"])))
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{path}:{lineno}: invalid JSON ({exc})") from exc
+        try:
+            passages.append(Passage(ref=str(row["ref"]), text=str(row["text"])))
+        except KeyError as exc:
+            raise ValueError(f"{path}:{lineno}: missing required key {exc}") from exc
     return passages

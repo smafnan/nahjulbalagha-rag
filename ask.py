@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import os
 
-from src.groundedrag import GroundedAnswerer, Retriever, get_llm, load_corpus
+from groundedrag import GroundedAnswerer, Retriever, get_llm, load_corpus
 
 SOURCE_NAME = "Nahjul Balagha"
 

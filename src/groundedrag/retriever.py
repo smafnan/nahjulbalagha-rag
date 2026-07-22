@@ -15,6 +15,12 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 
 from .corpus import Passage
 
+# Relevance-gate default: minimum cosine similarity a hit must clear to count
+# as "found" rather than "not addressed in the source". This is a heuristic
+# default, not a value calibrated against a labeled evaluation set — see the
+# README's "Key design decisions" / "Limitations" sections.
+DEFAULT_MIN_SCORE = 0.05
+
 
 @dataclass
 class Hit:
@@ -33,7 +39,8 @@ class Retriever:
         norms[norms == 0] = 1.0
         self._matrix /= norms
 
-    def search(self, query: str, top_k: int = 5, min_score: float = 0.05) -> list[Hit]:
+    def search(self, query: str, top_k: int = 5,
+               min_score: float = DEFAULT_MIN_SCORE) -> list[Hit]:
         q = self._vec.transform([query]).toarray().astype(np.float32)[0]
         n = np.linalg.norm(q)
         if n == 0:

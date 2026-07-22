@@ -61,7 +61,7 @@ python ask.py "What does it say about knowledge and wealth?"
 #   [Saying 131] Knowledge is better than wealth. Knowledge guards you ...
 #   Sources: Saying 131, Saying 113
 
-pytest -q   # 6 tests
+pytest -q   # 9 tests
 ```
 
 Compose a grounded prose answer with an LLM (requires an Anthropic API key):
@@ -86,6 +86,16 @@ with no Node toolchain required. To develop or rebuild the frontend:
 cd web && npm install && npm run build
 ```
 
+**CORS**: allowed origins default to `http://localhost:5173` (Vite dev
+server) and `http://localhost:8000` (the FastAPI app itself), so local dev
+works with no configuration. To allow other origins (e.g. a deployed
+frontend), set `ALLOWED_ORIGINS` to a comma-separated list before starting
+the server:
+
+```bash
+export ALLOWED_ORIGINS="https://your-frontend.example.com,http://localhost:5173"
+```
+
 ## Project structure
 
 ```
@@ -97,7 +107,8 @@ src/groundedrag/
   answer.py                         # GroundedAnswerer: verbatim or LLM-composed answers
   providers.py                      # LLM abstraction: MockLLM (tests) + AnthropicLLM
 data/nahjulbalagha_sample.jsonl     # 10-passage sample corpus (placeholder)
-tests/test_nahjul_rag.py            # 6 tests, incl. grounding guarantees
+tests/test_nahjul_rag.py            # engine tests, incl. grounding guarantees
+tests/test_api.py                   # FastAPI TestClient tests for /api/info, /api/ask
 web/                                # React + Tailwind + Vite frontend (web/dist is prebuilt & committed)
 ```
 
@@ -137,8 +148,9 @@ the system cites whatever you provide. No code changes needed.
   not a value calibrated against a labeled evaluation set.
 - TF-IDF has no notion of synonyms or paraphrase — a query using different
   vocabulary than the source passage can miss a relevant citation.
-- The FastAPI app has no auth, rate limiting, or CORS restrictions; it's built
-  for local/demo use, not public deployment as-is.
+- The FastAPI app has no auth or rate limiting, and CORS defaults to local
+  dev origins only (see `ALLOWED_ORIGINS` above); it's built for local/demo
+  use, not public deployment as-is.
 
 ## Roadmap
 
